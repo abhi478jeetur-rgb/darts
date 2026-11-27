@@ -1660,6 +1660,27 @@ class TestHistoricalforecast:
         forecast2 = model.historical_forecasts(**kwargs, enable_optimization=True)
         assert forecast1 == forecast2
 
+    @pytest.mark.parametrize("forecast_horizon", [2, 7])
+    def test_optimized_historical_forecasts_unused_default_lags(self, forecast_horizon):
+        # an unused `default_lags` holding the largest lag must not change the
+        # optimized historical forecasts (#3406)
+        series = tg.sine_timeseries(length=60, column_name="a").stack(
+            tg.linear_timeseries(length=60, column_name="b")
+        )
+        model = LinearRegressionModel(
+            lags={"a": [-6], "b": [-4], "default_lags": [-1]},
+            output_chunk_length=2,
+        ).fit(series)
+        kwargs = dict(series=series, start=30, retrain=False, last_points_only=False)
+        hist_fct = model.historical_forecasts(
+            forecast_horizon=forecast_horizon, enable_optimization=False, **kwargs
+        )
+        opti_hist_fct = model.historical_forecasts(
+            forecast_horizon=forecast_horizon, enable_optimization=True, **kwargs
+        )
+        self.helper_compare_hf(hist_fct, opti_hist_fct)
+        assert all(fct.end_time() <= series.end_time() for fct in opti_hist_fct)
+
     @pytest.mark.parametrize(
         "config",
         param_product(

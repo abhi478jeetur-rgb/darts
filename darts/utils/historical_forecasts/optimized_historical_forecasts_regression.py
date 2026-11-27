@@ -77,7 +77,10 @@ def _optimized_historical_forecasts_regression(
         # map which target component lag belongs to which position in X
         counter = 0
         target_lag_positions = [[] for _ in range(len(target_lags))]
-        for lag in range(min(model.lags["target"]), max(model.lags["target"]) + 1):
+        # iterate over the lags actually in use; `model.lags["target"]` holds the extremes
+        # over all declared lags, including a `default_lags` entry no component uses (#3406)
+        used_target_lags = [lag for comp_lags in target_lags for lag in comp_lags]
+        for lag in range(min(used_target_lags), max(used_target_lags) + 1):
             for comp_idx, comp_lags in enumerate(target_lags):
                 if lag in comp_lags:
                     target_lag_positions[comp_idx].append(counter)
@@ -91,7 +94,14 @@ def _optimized_historical_forecasts_regression(
 
     # auto-regression may need target rows after `hist_fct_tgt_end`; if the target max(lag) is before -1,
     # some of those rows must stay observed instead of NaN so lagged features still see real values.
-    target_lag_gap = -model.lags["target"][-1] - 1 if target_lags else 0
+    # The maximum lag must be taken over the lags actually in use: `model.lags["target"]` holds the
+    # extremes over all declared lags, including a `default_lags` entry no component uses (#3406).
+    max_target_lag = (
+        max(lag for comp_lags in target_lags for lag in comp_lags)
+        if target_lags
+        else None
+    )
+    target_lag_gap = -max_target_lag - 1 if max_target_lag is not None else 0
     n_trailing_observed = min(n_extra_steps, target_lag_gap)
     n_trailing_nan = n_extra_steps - n_trailing_observed
 

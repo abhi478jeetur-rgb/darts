@@ -1277,9 +1277,18 @@ def _get_historical_forecast_boundaries(
 
     # target lag has a gap between the max lag and the present;
     if hasattr(model, "lags") and model.lags.get("target"):
-        # for SKLearnModel we use the 'lags' and ignore component lags since we are only
-        # interested in the maximum lags
-        hist_fct_tgt_end += 1 * freq * model.lags.get("target")[-1]
+        # for SKLearnModel we use the maximum target lag actually in use; `model.lags`
+        # holds the extremes over all declared lags, including a `default_lags` entry
+        # that no component uses, which would extend the target slice too far (#3406)
+        if getattr(model, "component_lags", {}).get("target"):
+            max_target_lag = max(
+                lag
+                for comp_lags in model.component_lags["target"].values()
+                for lag in comp_lags
+            )
+        else:
+            max_target_lag = model.lags["target"][-1]
+        hist_fct_tgt_end += 1 * freq * max_target_lag
     else:
         hist_fct_tgt_end -= 1 * freq
 
